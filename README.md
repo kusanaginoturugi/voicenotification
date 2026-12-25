@@ -110,7 +110,12 @@ voicenews.timer (8:55 11:55 14:55 17:55) → tools/news_summary.sh
 新しい記事が 1 件も無ければ「前回から新しいニュースはありません。」を書く。
 既読をリセットしたいときは `seen.txt` を消す。
 
-PC 側のセットアップ（curl、jq、xmllint、python3 と、OpenAI 互換 API の llama-server が必要）:
+PC 側のセットアップ（curl、jq、xmllint、python3、flock、`/usr/bin/llama-server` が必要）:
+
+`voicenotification` と `llamacpp-settings` を同じ親ディレクトリに置く。別の配置では `LLM_BATCH_LIB` に `llamacpp-settings/bin/llm-batch.sh` の絶対パスを指定する。
+未読記事があるときだけ専用サーバーを起動し、要約が終わると停止する。`LLM_URL` を指定すると既存の API に接続する。
+
+同じモデルを使うバッチがあれば待機する（`LLM_BATCH_BUSY=fail` なら終了コード 75）。常駐サーバー（既定 `http://127.0.0.1:8080`、`LLM_ROUTER_URL` で変更可能）で対象モデルがロード中・ロード済み・スリープ中の場合や、状態を確認できない場合は記事を未読のまま残す。
 
 ```sh
 cp tools/systemd/voicenews.service tools/systemd/voicenews.timer tools/systemd/voicenews-http.service ~/.config/systemd/user/

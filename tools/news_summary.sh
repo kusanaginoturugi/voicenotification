@@ -5,7 +5,6 @@
 set -eu
 
 RSS_URLS=${RSS_URLS:-${RSS_URL:-https://www.nhk.or.jp/rss/news/cat0.xml}}   # 空白区切りで複数可
-LLM_URL=${LLM_URL:-http://127.0.0.1:8080/v1/chat/completions}
 LLM_MODEL=${LLM_MODEL:-gemma-4-E4B-it-qat}
 LLM_TIMEOUT=${LLM_TIMEOUT:-300}
 NEWS_COUNT=${NEWS_COUNT:-7}
@@ -48,10 +47,17 @@ done
 if [ "$picked" -eq 0 ]; then
     printf '%s\n' "$NO_NEWS_TEXT" > "$work/out.txt"
 else
+    if [ -z "${LLM_URL:-}" ]; then
+        tools_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+        . "${LLM_BATCH_LIB:-$tools_dir/../../llamacpp-settings/bin/llm-batch.sh}"
+        trap 'stop_batch_llm; rm -rf "$work"' EXIT
+        start_batch_llm "$LLM_MODEL"
+    fi
     jq -n --arg m "$LLM_MODEL" --arg sys "$PROMPT" --rawfile u "$work/items.txt" \
       '{model:$m, messages:[{role:"system",content:$sys},{role:"user",content:$u}],
         temperature:0.3, max_tokens:600, chat_template_kwargs:{enable_thinking:false}}' |
       curl -fsS --max-time "$LLM_TIMEOUT" "$LLM_URL" -H 'Content-Type: application/json' -d @- > "$work/resp.json"
+    if [ -n "${batch_pid:-}" ]; then stop_batch_llm; fi
     # 1 件ごとに「ニュースです。」を付けてくることがあるので、先頭の 1 回だけにする
     jq -r '.choices[0].message.content // ""' "$work/resp.json" |
       sed -e 's/ニュースです。//g' -e 's/^[[:space:]]*//' -e '/^[[:space:]]*$/d' |
